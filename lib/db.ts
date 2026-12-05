@@ -55,8 +55,8 @@ export async function initDatabase() {
       agegroup TEXT,
       categoryname TEXT,
       gender TEXT,
-      timelimitmin INTEGER,
-      timelimitmax INTEGER,
+      timelimitmin REAL,
+      timelimitmax REAL,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (startgroup_id) REFERENCES a_startgroups(id)
     
@@ -66,8 +66,8 @@ export async function initDatabase() {
   // The former single "timelimit" became the lower limit, the upper limit was added later on.
   for (const statement of [
     "ALTER TABLE a_categories RENAME COLUMN timelimit TO timelimitmin",
-    "ALTER TABLE a_categories ADD COLUMN timelimitmin INTEGER",
-    "ALTER TABLE a_categories ADD COLUMN timelimitmax INTEGER",
+    "ALTER TABLE a_categories ADD COLUMN timelimitmin REAL",
+    "ALTER TABLE a_categories ADD COLUMN timelimitmax REAL",
   ]) {
     try {
       await db.execute(statement);
@@ -189,7 +189,7 @@ export type TCategory = {
   agegroup: string | null;
   categoryname: string | null;
   gender: string | null;
-  // Time limits in seconds, either or both may be missing.
+  // Time limits in decimal minutes (e.g. 1.16666667 = 1:10), either or both may be missing.
   timelimitmin: number | null;
   timelimitmax: number | null;
   created_at?: string;

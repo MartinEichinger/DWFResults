@@ -6,21 +6,33 @@ export const formatDuration = (seconds: number) => {
   return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, "0")}`;
 };
 
+// Time limits are delivered as decimal minutes (e.g. 1.16666667 = 1:10), possibly
+// also as text with a decimal comma. Returns the limit in seconds or null.
+const toLimitSeconds = (minutes: number | string | null | undefined): number | null => {
+  const value = typeof minutes === "string" ? Number(minutes.trim().replace(",", ".")) : minutes;
+
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+
+  return value * 60;
+};
+
 // "5:00 - 6:00 min", "> 1:30 min" (lower limit only) or "< 5:00 min" (upper limit only).
-export const formatTimeLimit = (min: number | null | undefined, max: number | null | undefined): string | null => {
-  const hasMin = isValidSeconds(min) && min > 0;
-  const hasMax = isValidSeconds(max) && max > 0;
+export const formatTimeLimit = (min: number | string | null | undefined, max: number | string | null | undefined): string | null => {
+  const minSeconds = toLimitSeconds(min);
+  const maxSeconds = toLimitSeconds(max);
 
-  if (hasMin && hasMax) {
-    return `${formatDuration(min)} - ${formatDuration(max)} min`;
+  if (minSeconds !== null && maxSeconds !== null) {
+    return `${formatDuration(minSeconds)} - ${formatDuration(maxSeconds)} min`;
   }
 
-  if (hasMin) {
-    return `> ${formatDuration(min)} min`;
+  if (minSeconds !== null) {
+    return `> ${formatDuration(minSeconds)} min`;
   }
 
-  if (hasMax) {
-    return `< ${formatDuration(max)} min`;
+  if (maxSeconds !== null) {
+    return `< ${formatDuration(maxSeconds)} min`;
   }
 
   return null;

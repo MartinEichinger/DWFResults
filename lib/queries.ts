@@ -132,8 +132,8 @@ const LATE_COLUMNS: Record<string, string[]> = {
   // Existing events stay visible.
   visability: ["ALTER TABLE a_events ADD COLUMN visability INTEGER NOT NULL DEFAULT 1"],
   // The former single "timelimit" became the lower limit.
-  timelimitmin: ["ALTER TABLE a_categories RENAME COLUMN timelimit TO timelimitmin", "ALTER TABLE a_categories ADD COLUMN timelimitmin INTEGER"],
-  timelimitmax: ["ALTER TABLE a_categories ADD COLUMN timelimitmax INTEGER"],
+  timelimitmin: ["ALTER TABLE a_categories RENAME COLUMN timelimit TO timelimitmin", "ALTER TABLE a_categories ADD COLUMN timelimitmin REAL"],
+  timelimitmax: ["ALTER TABLE a_categories ADD COLUMN timelimitmax REAL"],
 };
 
 const columnMigrations = new Map<string, Promise<void>>();
