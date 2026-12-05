@@ -9,7 +9,6 @@ import ScoreboardOutlinedIcon from "@mui/icons-material/ScoreboardOutlined";
 import { formatTime } from "@/app/utilities/formatTime";
 import { formatDuration, formatTimeLimit, getRunTime } from "@/app/utilities/formatDuration";
 import { Result } from "@/app/events/[year]/[slug]/EventResultsClient";
-import { TCategory } from "@/lib/db";
 import Badge from "@mui/material/Badge";
 
 const debug = 0;
@@ -21,22 +20,6 @@ interface ResultCardProps {
   completionTime: string | null;
   startTime: string | null;
   entries: Result[];
-  categories?: TCategory[];
-}
-
-// One line per distinct time limit of the categories in the start group. The
-// category name is only added if the categories have different limits.
-function displayTimeLimits(categories: TCategory[]) {
-  const limits = categories
-    .map((category) => ({ name: category.categoryname, limit: formatTimeLimit(category.timelimitmin, category.timelimitmax) }))
-    .filter((entry): entry is { name: string | null; limit: string } => entry.limit !== null);
-  const distinctLimits = Array.from(new Set(limits.map((entry) => entry.limit)));
-
-  if (distinctLimits.length <= 1) {
-    return distinctLimits.map((limit) => `Zeitvorgabe: ${limit}`);
-  }
-
-  return Array.from(new Set(limits.map((entry) => (entry.name ? `Zeitvorgabe ${entry.name}: ${entry.limit}` : `Zeitvorgabe: ${entry.limit}`))));
 }
 
 function displayRatings(entries: Result) {
@@ -56,9 +39,7 @@ function displayRatings(entries: Result) {
     .join(" - ");
 }
 
-export default function ResultCard({ index, title, startingPlace, startTime, completionTime, entries, categories = [] }: ResultCardProps) {
-  const timeLimits = displayTimeLimits(categories);
-
+export default function ResultCard({ index, title, startingPlace, startTime, completionTime, entries }: ResultCardProps) {
   return (
     <Card
       variant="outlined"
@@ -91,18 +72,6 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
             >
               {title}
             </Typography>
-            {timeLimits.map((timeLimit) => (
-              <Typography
-                key={timeLimit}
-                variant="body2"
-                sx={{
-                  color: "secondary.contrastText",
-                  fontSize: "0.8rem",
-                }}
-              >
-                {timeLimit}
-              </Typography>
-            ))}
             <Typography
               variant="body2"
               sx={{
@@ -123,6 +92,7 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
         >
           {entries.map((entry, idx) => {
             const runTime = getRunTime(entry.startingtime, entry.endingtime);
+            const timeLimit = formatTimeLimit(entry.timelimitmin, entry.timelimitmax);
             if (debug > 0)
               console.log(
                 "ResultCard/entry: ",
@@ -173,6 +143,17 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
                     >
                       {entry.name} - {entry.club}
                     </Typography>
+                    {timeLimit !== null && (
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          fontSize: "0.8rem",
+                        }}
+                      >
+                        Zeitvorgabe: {timeLimit}
+                      </Typography>
+                    )}
                     {completionTime !== null && (
                       <Typography
                         variant="body2"
