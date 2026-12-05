@@ -134,13 +134,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
         const categoryResult = await db.execute({
           sql: `
-            INSERT INTO a_categories (startgroup_id, category_id, agegroup, categoryname, gender, timelimit)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO a_categories (startgroup_id, category_id, agegroup, categoryname, gender, timelimitmin, timelimitmax)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (startgroup_id, category_id) DO UPDATE SET
               agegroup = excluded.agegroup,
               categoryname = excluded.categoryname,
               gender = excluded.gender,
-              timelimit = excluded.timelimit
+              timelimitmin = excluded.timelimitmin,
+              timelimitmax = excluded.timelimitmax
             RETURNING id
           `,
           args: [
@@ -149,7 +150,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
             toSqlArg(category.agegroup),
             toSqlArg(category.categoryname),
             toSqlArg(category.gender),
-            toSqlArg(category.timelimit),
+            toSqlArg(category.timelimitmin),
+            toSqlArg(category.timelimitmax),
           ],
         });
 

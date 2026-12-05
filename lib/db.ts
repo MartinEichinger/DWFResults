@@ -55,12 +55,26 @@ export async function initDatabase() {
       agegroup TEXT,
       categoryname TEXT,
       gender TEXT,
-      timelimit INTEGER,
+      timelimitmin INTEGER,
+      timelimitmax INTEGER,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (startgroup_id) REFERENCES a_startgroups(id)
     
     )
   `);
+
+  // The former single "timelimit" became the lower limit, the upper limit was added later on.
+  for (const statement of [
+    "ALTER TABLE a_categories RENAME COLUMN timelimit TO timelimitmin",
+    "ALTER TABLE a_categories ADD COLUMN timelimitmin INTEGER",
+    "ALTER TABLE a_categories ADD COLUMN timelimitmax INTEGER",
+  ]) {
+    try {
+      await db.execute(statement);
+    } catch {
+      // Already migrated or the column already exists.
+    }
+  }
 
   await db.execute(`
     CREATE TABLE IF NOT EXISTS a_forms (
@@ -175,7 +189,9 @@ export type TCategory = {
   agegroup: string | null;
   categoryname: string | null;
   gender: string | null;
-  timelimit: number | null;
+  // Time limits in seconds, either or both may be missing.
+  timelimitmin: number | null;
+  timelimitmax: number | null;
   created_at?: string;
   forms?: TForm[];
 };

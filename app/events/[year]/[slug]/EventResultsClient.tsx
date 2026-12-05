@@ -540,6 +540,7 @@ export default function EventResultsClient({ slug, initialEvent, initialGroups, 
                   startTime={group.starttime}
                   completionTime={group.actuallycompleted}
                   entries={group.results}
+                  categories={group.categories}
                 />
               </Box>
             ))}
