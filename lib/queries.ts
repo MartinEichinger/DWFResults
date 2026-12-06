@@ -28,12 +28,15 @@ const EVENT_RESULTS_SQL = `
             'agegroup', c.agegroup,
             'categoryname', c.categoryname,
             'gender', c.gender,
+            'timelimitmin', c.timelimitmin,
+            'timelimitmax', c.timelimitmax,
             'forms', json(COALESCE((
               SELECT json_group_array(json_object(
                 'id', f.id,
                 'agegroup', f.agegroup,
                 'categoryname', f.categoryname,
                 'club', f.club,
+                'endingtime', f.endingtime,
                 'finalscore', f.finalscore,
                 'gender', f.gender,
                 'mainrefereededuction', f.mainrefereededuction,
@@ -51,6 +54,7 @@ const EVENT_RESULTS_SQL = `
                 'rating8', f.rating8,
                 'standarddeviation', f.standarddeviation,
                 'startingorder', f.startingorder,
+                'startingtime', f.startingtime,
                 'participants', json(COALESCE((
                   SELECT json_group_array(json_object(
                     'id', p.id,
@@ -95,6 +99,9 @@ const EVENT_VERSION_SQL = `
     COALESCE(MAX(f.id), 0) AS max_form_id,
     COALESCE(MAX(s.actuallycompleted), '') AS last_completed,
     COALESCE(MAX(s.starttime), '') AS last_starttime,
+    COALESCE(MAX(f.endingtime), '') AS last_endingtime,
+    COALESCE(SUM(COALESCE(c.timelimitmin, 0)), 0) AS timelimitmin_sum,
+    COALESCE(SUM(COALESCE(c.timelimitmax, 0)), 0) AS timelimitmax_sum,
     COALESCE(SUM(COALESCE(f.finalscore, 0)), 0) AS score_sum,
     COALESCE(SUM(COALESCE(f.placement, 0)), 0) AS placement_sum,
     COALESCE(SUM(COALESCE(f.standarddeviation, 0)), 0) AS deviation_sum,
@@ -114,41 +121,54 @@ export type TEventResultsPayload = {
   version: string;
 };
 
-// `a_events.updated_at` (polling endpoints) and `a_events.visability` (hiding
-// events from the website) were added later on, so older databases still lack
-// them. The read paths no longer run the full schema setup on every request,
-// therefore the columns are added lazily the first time a query actually trips
-// over one of them.
-const LATE_EVENT_COLUMNS: Record<string, string> = {
-  updated_at: "ALTER TABLE a_events ADD COLUMN updated_at INTEGER",
+// `a_events.updated_at` (polling endpoints), `a_events.visability` (hiding
+// events from the website) and the time limits of `a_categories` were added
+// later on, so older databases still lack them. The read paths no longer run the
+// full schema setup on every request, therefore the columns are added lazily the
+// first time a query actually trips over one of them. The statements of a column
+// are tried in order until one of them succeeds.
+const LATE_COLUMNS: Record<string, string[]> = {
+  updated_at: ["ALTER TABLE a_events ADD COLUMN updated_at INTEGER"],
   // Existing events stay visible.
-  visability: "ALTER TABLE a_events ADD COLUMN visability INTEGER NOT NULL DEFAULT 1",
+  visability: ["ALTER TABLE a_events ADD COLUMN visability INTEGER NOT NULL DEFAULT 1"],
+  // The former single "timelimit" became the lower limit.
+  timelimitmin: ["ALTER TABLE a_categories RENAME COLUMN timelimit TO timelimitmin", "ALTER TABLE a_categories ADD COLUMN timelimitmin REAL"],
+  timelimitmax: ["ALTER TABLE a_categories ADD COLUMN timelimitmax REAL"],
 };
 
 const columnMigrations = new Map<string, Promise<void>>();
 
-function findMissingEventColumn(error: unknown): string | null {
+function findMissingColumn(error: unknown): string | null {
   const message = error instanceof Error ? error.message : String(error);
 
   if (!/no such column/i.test(message)) {
     return null;
   }
 
-  return Object.keys(LATE_EVENT_COLUMNS).find((column) => message.includes(column)) ?? null;
+  return Object.keys(LATE_COLUMNS).find((column) => message.includes(column)) ?? null;
 }
 
-function addEventColumn(column: string): Promise<void> {
+async function runFirstSuccessful(statements: string[]): Promise<void> {
+  for (const statement of statements) {
+    try {
+      await db.execute(statement);
+      return;
+    } catch {
+      // Try the next statement.
+    }
+  }
+}
+
+function addColumn(column: string): Promise<void> {
   const existing = columnMigrations.get(column);
 
   if (existing) {
     return existing;
   }
 
-  const migration = db.execute(LATE_EVENT_COLUMNS[column]).then(
-    () => undefined,
-    // Another instance may have added the column in the meantime.
-    () => undefined,
-  );
+  // Another instance may have added the column in the meantime, failures are
+  // therefore ignored.
+  const migration = runFirstSuccessful(LATE_COLUMNS[column]);
   columnMigrations.set(column, migration);
 
   return migration;
@@ -156,34 +176,34 @@ function addEventColumn(column: string): Promise<void> {
 
 /**
  * Runs a query and, if it failed only because one of the later added
- * `a_events` columns is missing, adds the column and retries. In the normal
- * case this costs nothing.
+ * columns is missing, adds the column and retries. In the normal case this
+ * costs nothing.
  */
-async function withEventColumns<T>(run: () => Promise<T>): Promise<T> {
+async function withLateColumns<T>(run: () => Promise<T>): Promise<T> {
   // One retry per late column is enough even if all of them are missing.
   for (let attempt = 0; ; attempt++) {
     try {
       return await run();
     } catch (error) {
-      const column = findMissingEventColumn(error);
+      const column = findMissingColumn(error);
 
-      if (!column || attempt >= Object.keys(LATE_EVENT_COLUMNS).length) {
+      if (!column || attempt >= Object.keys(LATE_COLUMNS).length) {
         throw error;
       }
 
-      await addEventColumn(column);
+      await addColumn(column);
     }
   }
 }
 
 export async function getEvents(): Promise<TEvent[]> {
-  const result = await withEventColumns(() => db.execute("SELECT id, name, year, slug, date, location FROM a_events WHERE visability = 1 ORDER BY year DESC, name ASC"));
+  const result = await withLateColumns(() => db.execute("SELECT id, name, year, slug, date, location FROM a_events WHERE visability = 1 ORDER BY year DESC, name ASC"));
 
   return result.rows as unknown as TEvent[];
 }
 
 export async function getEventResults(slug: string): Promise<TEventResultsPayload | null> {
-  const [result, version] = await Promise.all([withEventColumns(() => db.execute({ sql: EVENT_RESULTS_SQL, args: [slug] })), getEventVersion(slug)]);
+  const [result, version] = await Promise.all([withLateColumns(() => db.execute({ sql: EVENT_RESULTS_SQL, args: [slug] })), getEventVersion(slug)]);
 
   if (result.rows.length === 0) {
     return null;
@@ -201,7 +221,7 @@ export async function getEventResults(slug: string): Promise<TEventResultsPayloa
  * of numbers instead of serialising the whole result tree.
  */
 export async function getEventVersion(slug: string): Promise<string | null> {
-  const result = await withEventColumns(() => db.execute({ sql: EVENT_VERSION_SQL, args: [slug] }));
+  const result = await withLateColumns(() => db.execute({ sql: EVENT_VERSION_SQL, args: [slug] }));
 
   if (result.rows.length === 0) {
     return null;
@@ -219,5 +239,5 @@ export async function getEventVersion(slug: string): Promise<string | null> {
  * the (much more expensive) full result payload.
  */
 export async function touchEvent(slug: string): Promise<void> {
-  await withEventColumns(() => db.execute({ sql: "UPDATE a_events SET updated_at = ? WHERE slug = ?", args: [Date.now(), slug] }));
+  await withLateColumns(() => db.execute({ sql: "UPDATE a_events SET updated_at = ? WHERE slug = ?", args: [Date.now(), slug] }));
 }

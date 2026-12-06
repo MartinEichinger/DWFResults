@@ -4,7 +4,10 @@ import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
 import Typography from "@mui/material/Typography";
 import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined";
+import TimerOutlinedIcon from "@mui/icons-material/TimerOutlined";
+import ScoreboardOutlinedIcon from "@mui/icons-material/ScoreboardOutlined";
 import { formatTime } from "@/app/utilities/formatTime";
+import { formatDuration, formatTimeLimit, getRunTime } from "@/app/utilities/formatDuration";
 import { Result } from "@/app/events/[year]/[slug]/EventResultsClient";
 import Badge from "@mui/material/Badge";
 
@@ -88,6 +91,8 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
           }}
         >
           {entries.map((entry, idx) => {
+            const runTime = getRunTime(entry.startingtime, entry.endingtime);
+            const timeLimit = formatTimeLimit(entry.timelimitmin, entry.timelimitmax);
             if (debug > 0)
               console.log(
                 "ResultCard/entry: ",
@@ -126,7 +131,7 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
                       fontWeight: "semibold",
                     }}
                   >
-                    {completionTime !== null ? entry.notshowedup ? "nE" : entry.placement : <PersonOutlineOutlinedIcon />}
+                    {entry.notshowedup ? "nE" : completionTime !== null ? entry.placement : <PersonOutlineOutlinedIcon />}
                   </Avatar>
                   <Box>
                     <Typography
@@ -138,6 +143,17 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
                     >
                       {entry.name} - {entry.club}
                     </Typography>
+                    {timeLimit !== null && (
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          fontSize: "0.8rem",
+                        }}
+                      >
+                        Zeitvorgabe: {timeLimit}
+                      </Typography>
+                    )}
                     {completionTime !== null && (
                       <Typography
                         variant="body2"
@@ -154,17 +170,33 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
                 <Box
                   sx={{
                     display: "flex",
-                    flexDirection: "column",
-                    alignItems: "flex-start",
-                    minWidth: "45px",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: "4px",
                   }}
                 >
+                  {runTime !== null && (
+                    <>
+                      <TimerOutlinedIcon titleAccess="Gelaufene Zeit" sx={{ fontSize: "1.1rem", color: "text.secondary" }} />
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          marginRight: "8px",
+                        }}
+                      >
+                        {formatDuration(runTime)}
+                      </Typography>
+                    </>
+                  )}
+                  <ScoreboardOutlinedIcon titleAccess="Endergebnis" sx={{ fontSize: "1.1rem", color: "text.secondary" }} />
                   <Typography
                     variant="body1"
                     sx={{
                       color: "text.primary",
                       fontWeight: "bold",
                       fontSize: "1.1rem",
+                      minWidth: "45px",
                     }}
                   >
                     {entry.reasonForDecision !== undefined ? (

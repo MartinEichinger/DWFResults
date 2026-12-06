@@ -27,6 +27,9 @@ import useFilterState, { FilterDefinition } from "@/app/utilities/useFilterState
 
 export interface Result extends TForm {
   reasonForDecision?: "SD" | "HS" | string;
+  // Time limits of the category the form belongs to.
+  timelimitmin?: number | null;
+  timelimitmax?: number | null;
 }
 
 interface ImportedGroup extends TStartgroup {
@@ -147,7 +150,7 @@ const annotateDecisionReasons = (groupResults: Result[]): Result[] => {
 
 const flattenForms = (group: TStartgroup): Result[] =>
   (group.categories ?? [])
-    .flatMap((category) => category.forms ?? [])
+    .flatMap((category) => (category.forms ?? []).map((form) => ({ ...form, timelimitmin: category.timelimitmin, timelimitmax: category.timelimitmax })))
     .sort((left, right) => {
       const leftPlacement = left.placement ?? Number.POSITIVE_INFINITY;
       const rightPlacement = right.placement ?? Number.POSITIVE_INFINITY;
