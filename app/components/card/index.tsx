@@ -131,7 +131,7 @@ export default function ResultCard({ index, title, startingPlace, startTime, com
                       fontWeight: "semibold",
                     }}
                   >
-                    {completionTime !== null ? entry.notshowedup ? "nE" : entry.placement : <PersonOutlineOutlinedIcon />}
+                    {entry.notshowedup ? "nE" : completionTime !== null ? entry.placement : <PersonOutlineOutlinedIcon />}
                   </Avatar>
                   <Box>
                     <Typography
